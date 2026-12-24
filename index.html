@@ -1,37 +1,84 @@
-<!DOCTYPE html><html><head><meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Scout Agent</title>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scout</title>
 <style>
-:root{color-scheme:light dark}
-body{margin:0 auto;max-width:480px;padding:12px;font:16px -apple-system,system-ui,sans-serif}
-img{width:100%;aspect-ratio:39/70;border:1px solid #8886;border-radius:16px;touch-action:manipulation}
-input,button{font:inherit;padding:10px;border-radius:12px;border:1px solid #8886}
-button{background:#6366f1;color:#fff;border:0}
-div{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}input{flex:1;min-width:0}
-pre{white-space:pre-wrap;font:14px/1.5 system-ui}
+:root{color-scheme:light dark;--bg:#fcfcfb;--card:#fff;--fg:#1a1a1a;--dim:#77756f;--line:#e8e6e1;--soft:#f2f0ec}
+@media(prefers-color-scheme:dark){:root{--bg:#121211;--card:#1c1c1a;--fg:#f0efec;--dim:#98968f;--line:#2e2d2a;--soft:#242422}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;max-width:600px;margin:auto;padding-top:env(safe-area-inset-top);background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,system-ui,sans-serif}
+button,input{font:inherit;color:inherit;border:0;background:none;outline:0;min-width:0}
+button{background:var(--soft);border-radius:99px;padding:8px 14px}
+.solid{background:var(--fg);color:var(--bg)}
+header{display:flex;justify-content:space-between;padding:10px 16px;font-weight:600}
+header div{display:flex;gap:8px;font-size:14px;font-weight:400}
+.panel{display:none;margin:0 12px 8px;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:20px}
+.panel.open{display:block}
+.row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;font-size:14px}
+.field{flex:1;background:var(--soft);border-radius:99px;padding:9px 14px;width:100%}
+#view{overflow-y:auto;max-height:60vh}
+#screen{display:block;width:100%;max-width:300px;margin:auto;aspect-ratio:39/70;border-radius:14px;border:1px solid var(--line);touch-action:manipulation}
+main{flex:1;overflow-y:auto;padding:8px 18px}
+#hello{margin-top:14vh;text-align:center}#hello h1{font:500 30px/1.25 ui-serif,Georgia,serif}
+#hello button{display:block;width:100%;margin-top:8px;background:var(--card);border:1px solid var(--line);text-align:left;padding:12px 16px}
+.me{width:fit-content;max-width:85%;margin:16px 0 16px auto;background:var(--soft);padding:9px 15px;border-radius:20px}
+.step{color:var(--dim);font-size:14px;margin:4px 0}.ai{margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+form{display:flex;gap:6px;margin:8px 12px calc(10px + env(safe-area-inset-bottom));padding:6px 6px 6px 16px;background:var(--card);border:1px solid var(--line);border-radius:30px;box-shadow:0 6px 24px #0000000f}
+form input{flex:1}
+#login{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;justify-content:center;gap:10px;padding:32px;z-index:2}
+#login h1{font:500 30px ui-serif,Georgia,serif;text-align:center;margin:0}
 </style></head><body>
-<h2>✦ Scout</h2>
-<div><input id="key" type="password" placeholder="Gemini API key" autocomplete="off"></div>
-<div><input id="task" placeholder="Give me a task"><button id="run">Run</button><button id="stop">Stop</button></div>
-<img id="screen" alt="Live screen">
-<div><button id="take">Take control</button><button id="google">Google sign-in</button><button id="up">↑</button><button id="down">↓</button></div>
-<div><input id="text" placeholder="Type into page (or a URL)"><button id="send">Type</button><button id="enter">Enter</button><button id="open">Go</button></div>
-<pre id="log"></pre>
+<div id="login"><h1>Scout</h1><input id="pw" class="field" style="flex:0" type="password" placeholder="App password"><button id="enterApp" class="solid">Continue</button><div id="err" class="step" style="text-align:center"></div></div>
+<header><span>Scout</span><div><button id="keyBtn">Key</button><button id="viewBtn">Live screen</button></div></header>
+<div id="keyBox" class="panel open"><input id="key" class="field" type="password" placeholder="Gemini API key (not saved)" autocomplete="off"></div>
+<div id="view" class="panel"><img id="screen" alt="Live screen">
+<div class="row"><button id="take" class="solid">Take control</button><button id="google">Google sign-in</button><button id="up">↑</button><button id="down">↓</button></div>
+<div class="row"><input id="text" class="field" placeholder="Type text or URL"><button id="send">Type</button><button id="enter">Enter</button><button id="open">Go</button></div></div>
+<main id="chat"><div id="hello"><h1>What can I do<br>for you?</h1><button>Open wikipedia.org and tell me about the Moon</button><button>Find today’s top tech news</button><button>Search for free coding courses</button></div><div id="log"></div></main>
+<form id="f"><input id="task" placeholder="Ask Scout" autocomplete="off"><button id="go" class="solid">↑</button></form>
 <script>
 const $=id=>document.getElementById(id);
-let pw=encodeURIComponent(prompt('App password')||''),manual=false;
+let pw='',manual=false,running=false,last='';
 async function api(path,body){
   const r=await fetch(path,{method:'POST',headers:{'x-password':pw},body:body&&JSON.stringify(body)});
-  if(r.status===401){$('log').textContent='Wrong password. Reload the page.';throw 0}
+  if(!r.ok)throw r.status;
   return r;
 }
-async function act(o){
-  const s=await(await api('/act',o||{})).json();
-  manual=s.manual;$('log').textContent=s.log.slice().reverse().join('\n');
+function draw(s){
+  manual=s.manual;running=s.running;
   $('take').textContent=manual?'Give back to AI':'Take control';
+  $('go').textContent=running?'■':'↑';
+  const sig=JSON.stringify(s.log);if(sig===last)return;last=sig;
+  if(s.log.length)$('hello').style.display='none';
+  $('log').replaceChildren(...s.log.map(t=>{const d=document.createElement('div');
+    d.className=t.startsWith('You: ')?'me':t.startsWith('• ')?'step':'ai';
+    d.textContent=t.replace(/^(You|Agent): /,'');return d}));
+  $('chat').scrollTop=$('chat').scrollHeight;
 }
-$('run').onclick=()=>api('/task',{task:$('task').value,key:$('key').value}).then(()=>$('task').value='');
-$('stop').onclick=()=>act({type:'stop'});
+const act=async o=>draw(await(await api('/act',o||{})).json());
+async function loop(){
+  try{
+    if($('view').classList.contains('open')){const b=await(await api('/screen')).blob();URL.revokeObjectURL($('screen').src);$('screen').src=URL.createObjectURL(b)}
+    await act();
+  }catch(e){}
+  setTimeout(loop,1500);
+}
+$('enterApp').onclick=async()=>{
+  pw=encodeURIComponent($('pw').value);$('err').textContent='Connecting…';
+  try{await act();$('login').style.display='none';loop()}
+  catch(e){$('err').textContent=e===401?'Wrong password':'Server not ready. Try again in a minute.'}
+};
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  if(running)return act({type:'stop'});
+  const task=$('task').value.trim(),key=$('key').value.trim();
+  if(!key){$('keyBox').classList.add('open');$('key').focus();return}
+  if(!task)return;
+  $('task').value='';$('keyBox').classList.remove('open');
+  await api('/task',{task,key});
+};
+document.querySelectorAll('#hello button').forEach(b=>b.onclick=()=>{$('task').value=b.textContent;$('f').requestSubmit()});
+$('keyBtn').onclick=()=>$('keyBox').classList.toggle('open');
+$('viewBtn').onclick=()=>$('view').classList.toggle('open');
 $('take').onclick=()=>act({type:'manual',on:!manual});
 $('google').onclick=async()=>{await act({type:'manual',on:true});await act({type:'goto',url:'https://accounts.google.com'})};
 $('screen').onclick=e=>{const r=e.target.getBoundingClientRect();act({type:'tap',x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height})};
@@ -40,12 +87,4 @@ $('down').onclick=()=>act({type:'scroll',dy:500});
 $('send').onclick=()=>{act({type:'text',text:$('text').value});$('text').value=''};
 $('enter').onclick=()=>act({type:'key',key:'Enter'});
 $('open').onclick=()=>{act({type:'goto',url:$('text').value});$('text').value=''};
-(async function loop(){
-  try{
-    const r=await api('/screen');
-    if(r.ok){URL.revokeObjectURL($('screen').src);$('screen').src=URL.createObjectURL(await r.blob())}
-    await act();
-  }catch(e){if(e===0)return}
-  setTimeout(loop,1500);
-})();
 </script></body></html>
