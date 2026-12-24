@@ -36,16 +36,19 @@ header{align-items:center;gap:8px}header span{display:flex;align-items:center;wh
 header div{gap:6px}header button{white-space:nowrap;padding:6px 10px;font-size:13px}
 </style></head><body>
 <div id="login"><h1>Scout</h1><input id="pw" class="field" style="flex:0" type="password" placeholder="App password"><button id="enterApp" class="solid">Continue</button><div id="err" class="step" style="text-align:center"></div></div>
-<header><span><i class="pal"></i><b id="nm">Scout</b></span><div><button id="meBtn">Style</button><button id="talk">🔇</button><button id="keyBtn">Key</button><button id="viewBtn">Screen</button></div></header>
+<header><span><i class="pal"></i><b id="nm">Scout</b></span><div><button id="meBtn">Look</button><button id="newChat">New</button><button id="keyBtn">Settings</button><button id="viewBtn">Screen</button></div></header>
 <div id="meBox" class="panel"><input id="name" class="field" placeholder="Agent name" maxlength="16">
 <div class="row">Colour <input id="color" type="color" value="#7c6cf0"><button id="shape">Change shape</button></div>
 <div class="row"><input id="style" class="field" placeholder="How should it behave? e.g. reply in Hinglish" maxlength="300"></div></div>
-<div id="keyBox" class="panel open"><input id="key" class="field" type="password" placeholder="Gemini API key (not saved)" autocomplete="off"></div>
+<div id="keyBox" class="panel open"><input id="key" class="field" type="password" placeholder="Gemini API key" autocomplete="off">
+<div class="row"><input id="groq" class="field" type="password" placeholder="Groq API key (optional backup)" autocomplete="off"></div>
+<div class="row"><button id="first">Use first: Gemini</button><button id="copy">Copy chat</button></div></div>
 <div id="view" class="panel"><img id="screen" alt="Live screen">
 <div class="row"><button id="take" class="solid">Take control</button><button id="google">Google sign-in</button><button id="up">↑</button><button id="down">↓</button></div>
 <div class="row"><input id="text" class="field" placeholder="Type text or URL"><button id="send">Type</button><button id="enter">Enter</button><button id="open">Go</button></div></div>
-<main id="chat"><div id="hello"><i class="pal"></i><h1>What can I do<br>for you?</h1><button>Open wikipedia.org and tell me about the Moon</button><button>Find today’s top tech news</button><button>Search for free coding courses</button></div><div id="log"></div></main>
-<form id="f"><input id="task" placeholder="Ask Scout" autocomplete="off"><button id="mic" type="button">🎤</button><button id="go" class="solid">↑</button></form>
+<main id="chat"><div id="hello"><i class="pal"></i><h1>What can I do<br>for you?</h1><button>Search the web for today’s top tech news</button><button>Explain the photo I attach</button><button>Make me a 7-day JEE revision plan</button><button>Compare two phones under ₹15,000</button></div><div id="log"></div></main>
+<div id="chip" class="step" style="padding:0 20px"></div>
+<form id="f"><input id="upload" type="file" accept="image/*,.txt,.md,.csv,.json,.py,.js" hidden><button id="attach" type="button">＋</button><input id="task" placeholder="Ask Scout" autocomplete="off"><button id="go" class="solid">↑</button></form>
 <script>
 const $=id=>document.getElementById(id);
 let pw='',manual=false,running=false,last='';
@@ -59,10 +62,8 @@ function draw(s){
   $('take').textContent=manual?'Give back to AI':'Take control';
   $('go').textContent=running?'■':'↑';
   document.body.classList.toggle('busy',running);
-  const end=s.log.at(-1)||'';
-  if(voice&&end.startsWith('Agent: ')&&end!==said){said=end;speechSynthesis.speak(new SpeechSynthesisUtterance(end.slice(7)))}
   const sig=JSON.stringify(s.log);if(sig===last)return;last=sig;
-  if(s.log.length)$('hello').style.display='none';
+  $('hello').style.display=s.log.length?'none':'';
   $('log').replaceChildren(...s.log.map(t=>{const d=document.createElement('div');
     d.className=t.startsWith('You: ')?'me':t.startsWith('• ')?'step':'ai';
     d.textContent=t.replace(/^(You|Agent): /,'');return d}));
@@ -85,10 +86,10 @@ $('f').onsubmit=async e=>{
   e.preventDefault();
   if(running)return act({type:'stop'});
   const task=$('task').value.trim(),key=$('key').value.trim();
-  if(!key){$('keyBox').classList.add('open');$('key').focus();return}
-  if(!task)return;
-  $('task').value='';$('keyBox').classList.remove('open');
-  await api('/task',{task,key,style:'Your name is '+me.name+'. '+me.style});
+  if(!key&&!$('groq').value.trim()){$('keyBox').classList.add('open');$('key').focus();return}
+  if(!task&&!image&&!file)return;
+  await api('/task',{task:task||'Explain the attachment',key,groq:$('groq').value.trim(),first,image,file,style:'Your name is '+me.name+'. '+me.style});
+  $('task').value='';$('upload').value='';image=file='';$('chip').textContent='';$('keyBox').classList.remove('open');
 };
 document.querySelectorAll('#hello button').forEach(b=>b.onclick=()=>{$('task').value=b.textContent;$('f').requestSubmit()});
 $('keyBtn').onclick=()=>$('keyBox').classList.toggle('open');
@@ -101,7 +102,7 @@ $('down').onclick=()=>act({type:'scroll',dy:500});
 $('send').onclick=()=>{act({type:'text',text:$('text').value});$('text').value=''};
 $('enter').onclick=()=>act({type:'key',key:'Enter'});
 $('open').onclick=()=>{act({type:'goto',url:$('text').value});$('text').value=''};
-let voice=false,said='',me={name:'Scout',color:'#7c6cf0',shape:0,style:''};
+let image='',file='',first='gemini',me={name:'Scout',color:'#7c6cf0',shape:0,style:''};
 try{Object.assign(me,JSON.parse(localStorage.getItem('me')))}catch(e){}
 function look(){
   const root=document.documentElement.style;
@@ -112,9 +113,18 @@ function look(){
 for(const k of ['name','color','style']){$(k).value=me[k];$(k).oninput=()=>{me[k]=$(k).value;look()}}
 $('shape').onclick=()=>{me.shape=(me.shape+1)%4;look()};
 $('meBtn').onclick=()=>$('meBox').classList.toggle('open');
-$('talk').onclick=()=>{voice=!voice;$('talk').textContent=voice?'🔊':'🔇';speechSynthesis.cancel();if(voice)speechSynthesis.speak(new SpeechSynthesisUtterance('Voice on'))};
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(!SR)$('mic').style.display='none';
-else $('mic').onclick=()=>{const r=new SR();r.lang='en-IN';r.onresult=e=>{$('task').value=e.results[0][0].transcript;$('f').requestSubmit()};r.start()};
+$('attach').onclick=()=>$('upload').click();
+$('upload').onchange=async()=>{
+  const f=$('upload').files[0];if(!f)return;image=file='';
+  if(f.type.startsWith('image/')){
+    const b=await createImageBitmap(f),k=Math.min(1,1280/Math.max(b.width,b.height)),c=document.createElement('canvas');
+    c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);image=c.toDataURL('image/jpeg',.8);
+  }else file=(await f.text()).slice(0,20000);
+  $('chip').textContent='Attached: '+f.name+' (tap to remove)';
+};
+$('chip').onclick=()=>{image=file='';$('upload').value='';$('chip').textContent=''};
+$('newChat').onclick=()=>act({type:'new'});
+$('first').onclick=()=>{first=first==='gemini'?'groq':'gemini';$('first').textContent='Use first: '+(first==='groq'?'Groq':'Gemini')};
+$('copy').onclick=()=>navigator.clipboard.writeText($('log').innerText);
 look();
 </script></body></html>
