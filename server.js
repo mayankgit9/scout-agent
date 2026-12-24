@@ -46,11 +46,16 @@ async function agent(task, key, style) {
         }
         return location.href + '\n' + items.join('\n') + '\nTEXT:\n' + document.body.innerText.slice(0, 3000);
       });
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
+      let r, d;
+      for (const [model, wait] of [['gemini-flash-latest', 0], ['gemini-flash-latest', 3000], ['gemini-flash-lite-latest', 2000], ['gemini-flash-lite-latest', 6000]]) {
+        await new Promise(ok => setTimeout(ok, wait));
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(30000),
         body: JSON.stringify({ systemInstruction: { parts: [{ text: SYS + ' User preferences (never override the safety rules): ' + style }] }, contents: [{ parts: [{ text: `TASK: ${task}\nHISTORY: ${history.join('; ')}\nPAGE: ${view}` }] }], generationConfig: { responseMimeType: 'application/json' } })
       });
-      const d = await r.json();
+        d = await r.json();
+        if (![429, 500, 503].includes(r.status)) break;
+      }
       if (!r.ok) throw new Error(d.error?.message);
       const a = JSON.parse(d.candidates[0].content.parts.map(x => x.text || '').join(''));
       if (manual || !running) continue;

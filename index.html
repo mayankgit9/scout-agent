@@ -32,9 +32,11 @@ form input{flex:1}
 header .pal{width:28px;height:28px;margin-right:8px}
 .busy .pal{animation:bob .7s infinite alternate}
 @keyframes blink{96%{transform:scaleY(.1)}}@keyframes bob{to{transform:translateY(-5px) rotate(6deg)}}
+header{align-items:center;gap:8px}header span{display:flex;align-items:center;white-space:nowrap}
+header div{gap:6px}header button{white-space:nowrap;padding:6px 10px;font-size:13px}
 </style></head><body>
 <div id="login"><h1>Scout</h1><input id="pw" class="field" style="flex:0" type="password" placeholder="App password"><button id="enterApp" class="solid">Continue</button><div id="err" class="step" style="text-align:center"></div></div>
-<header><span><i class="pal"></i><b id="nm">Scout</b></span><div><button id="meBtn">Customize</button><button id="talk">Voice off</button><button id="keyBtn">Key</button><button id="viewBtn">Live screen</button></div></header>
+<header><span><i class="pal"></i><b id="nm">Scout</b></span><div><button id="meBtn">Style</button><button id="talk">🔇</button><button id="keyBtn">Key</button><button id="viewBtn">Screen</button></div></header>
 <div id="meBox" class="panel"><input id="name" class="field" placeholder="Agent name" maxlength="16">
 <div class="row">Colour <input id="color" type="color" value="#7c6cf0"><button id="shape">Change shape</button></div>
 <div class="row"><input id="style" class="field" placeholder="How should it behave? e.g. reply in Hinglish" maxlength="300"></div></div>
@@ -110,7 +112,7 @@ function look(){
 for(const k of ['name','color','style']){$(k).value=me[k];$(k).oninput=()=>{me[k]=$(k).value;look()}}
 $('shape').onclick=()=>{me.shape=(me.shape+1)%4;look()};
 $('meBtn').onclick=()=>$('meBox').classList.toggle('open');
-$('talk').onclick=()=>{voice=!voice;$('talk').textContent=voice?'Voice on':'Voice off';speechSynthesis.cancel();if(voice)speechSynthesis.speak(new SpeechSynthesisUtterance('Voice on'))};
+$('talk').onclick=()=>{voice=!voice;$('talk').textContent=voice?'🔊':'🔇';speechSynthesis.cancel();if(voice)speechSynthesis.speak(new SpeechSynthesisUtterance('Voice on'))};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(!SR)$('mic').style.display='none';
 else $('mic').onclick=()=>{const r=new SR();r.lang='en-IN';r.onresult=e=>{$('task').value=e.results[0][0].transcript;$('f').requestSubmit()};r.start()};
